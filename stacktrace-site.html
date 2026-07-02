@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StackTrace — Infix to Postfix Converter & Visualizer</title>
+<meta name="description" content="Convert infix expressions to postfix (Reverse Polish Notation) with a live, step-by-step stack visualization. Learn the shunting-yard algorithm by watching it run.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0c1118;
+  --ink-2:#121927;
+  --panel:#161f30;
+  --line:#26314548;
+  --line-solid:#2a3650;
+  --text:#e7ecf3;
+  --muted:#8b97ab;
+  --amber:#ffb454;
+  --cyan:#5fd0d3;
+  --green:#8ed99a;
+  --red:#ef8181;
+}
+*{box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  margin:0;
+  background:
+    radial-gradient(900px 500px at 85% -10%, #1a2436 0%, transparent 60%),
+    radial-gradient(700px 400px at -10% 20%, #16203a22 0%, transparent 60%),
+    var(--ink);
+  color:var(--text);
+  font-family:'Inter', sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.mono{font-family:'JetBrains Mono', monospace;}
+.display{font-family:'Space Grotesk', sans-serif;}
+a{color:inherit;}
+img{max-width:100%;}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px;}
+
+/* NAV */
+nav{
+  position:sticky;top:0;z-index:50;
+  backdrop-filter:blur(10px);
+  background:#0c1118cc;
+  border-bottom:1px solid var(--line);
+}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;height:64px;flex-wrap:wrap;gap:10px;}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;text-decoration:none;cursor:pointer;}
+.brand-mark{
+  width:28px;height:28px;border-radius:7px;
+  background:linear-gradient(135deg,var(--amber),var(--cyan));
+  display:flex;align-items:center;justify-content:center;
+  font-family:'JetBrains Mono';font-weight:700;font-size:13px;color:#0c1118;
+}
+.navlinks{display:flex;gap:24px;font-size:14px;color:var(--muted);flex-wrap:wrap;}
+.navlinks a{text-decoration:none;transition:color .15s;cursor:pointer;}
+.navlinks a:hover, .navlinks a.active{color:var(--text);}
+.navtoggle{display:none;background:none;border:1px solid var(--line-solid);color:var(--text);border-radius:8px;width:38px;height:38px;cursor:pointer;font-size:18px;}
+@media (max-width:720px){
+  .navlinks{display:none;width:100%;flex-direction:column;gap:14px;padding:14px 0;border-top:1px solid var(--line);}
+  .navlinks.open{display:flex;}
+  .navtoggle{display:block;}
+}
+
+/* HERO / PAGE HEAD */
+header.hero{padding:64px 0 36px;}
+.eyebrow{
+  font-family:'JetBrains Mono';font-size:12.5px;color:var(--amber);
+  letter-spacing:.06em;display:flex;align-items:center;gap:8px;margin-bottom:18px;
+}
+.eyebrow::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px #ffb45422;}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.1;margin:0 0 16px;letter-spacing:-0.02em;font-weight:700;}
+h1 .accent{color:var(--cyan);}
+.sub{color:var(--muted);font-size:17px;line-height:1.65;max-width:600px;margin:0 0 8px;}
+
+/* CARD */
+.card{background:var(--panel);border:1px solid var(--line-solid);border-radius:14px;padding:24px;}
+
+/* SECTIONS */
+section.block{padding:52px 0;border-top:1px solid var(--line);}
+section.block.first{border-top:none;padding-top:0;}
+.section-head{margin-bottom:28px;}
+.section-head .tag{font-family:'JetBrains Mono';font-size:12px;color:var(--amber);letter-spacing:.06em;}
+.section-head h2{font-size:26px;margin:6px 0 0;letter-spacing:-0.01em;}
+
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+@media (max-width:760px){.grid3{grid-template-columns:1fr;}.grid2{grid-template-columns:1fr;}}
+
+.rule-card{background:var(--ink-2);border:1px solid var(--line-solid);border-radius:11px;padding:20px;}
+.rule-card .num{font-family:'JetBrains Mono';color:var(--amber);font-size:13px;margin-bottom:10px;}
+.rule-card h3{margin:0 0 8px;font-size:16px;}
+.rule-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.6;}
+
+/* PROSE (legal/about pages) */
+.prose h2{font-size:21px;margin:34px 0 12px;letter-spacing:-0.01em;}
+.prose h2:first-child{margin-top:0;}
+.prose p{color:var(--muted);font-size:15px;line-height:1.75;margin:0 0 14px;}
+.prose ul{color:var(--muted);font-size:15px;line-height:1.75;padding-left:20px;margin:0 0 14px;}
+.prose li{margin-bottom:6px;}
+.prose strong{color:var(--text);}
+.updated{font-family:'JetBrains Mono';font-size:12.5px;color:var(--muted);margin-bottom:30px;display:inline-block;background:var(--ink-2);border:1px solid var(--line-solid);padding:6px 12px;border-radius:7px;}
+
+/* CONTACT FORM */
+.field{margin-bottom:16px;}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-family:'JetBrains Mono';}
+.field input, .field textarea{
+  width:100%;background:var(--ink-2);border:1px solid var(--line-solid);
+  color:var(--text);font-family:'Inter';font-size:15px;
+  padding:12px 14px;border-radius:9px;outline:none;transition:border-color .15s,box-shadow .15s;
+}
+.field input:focus, .field textarea:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #5fd0d324;}
+.field textarea{resize:vertical;min-height:120px;font-family:'Inter';}
+button.run{
+  background:var(--amber);color:#1a1306;border:none;font-weight:600;font-size:15px;
+  padding:13px 22px;border-radius:9px;cursor:pointer;transition:transform .12s, background .15s;
+  font-family:'Inter';
+}
+button.run:hover{background:#ffc474;transform:translateY(-1px);}
+.contact-info{display:flex;flex-direction:column;gap:14px;}
+.contact-info .item{background:var(--ink-2);border:1px solid var(--line-solid);border-radius:11px;padding:16px;}
+.contact-info .lbl{font-family:'JetBrains Mono';font-size:11.5px;color:var(--muted);letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px;}
+.contact-info .val{font-size:15px;}
+
+footer{border-top:1px solid var(--line);padding:36px 0;color:var(--muted);font-size:13px;}
+footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:18px;}
+footer .footlinks{display:flex;gap:18px;flex-wrap:wrap;}
+footer a{text-decoration:none;color:var(--muted);cursor:pointer;}
+footer a:hover{color:var(--text);}
+
+/* HOME PAGE: converter widget */
+.viz{margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+@media (max-width:640px){.viz{grid-template-columns:1fr;}}
+.viz-panel{background:var(--ink-2);border:1px solid var(--line-solid);border-radius:11px;padding:16px;min-height:180px;}
+.viz-label{font-family:'JetBrains Mono';font-size:11.5px;color:var(--muted);letter-spacing:.05em;margin-bottom:12px;text-transform:uppercase;}
+.stack-col{display:flex;flex-direction:column-reverse;gap:6px;min-height:140px;justify-content:flex-start;}
+.stack-item{
+  background:linear-gradient(135deg,#2a3650,#1f2a40);
+  border:1px solid #3a4866;
+  border-radius:7px;padding:9px 12px;font-family:'JetBrains Mono';font-size:15px;
+  text-align:center;color:var(--cyan);
+  animation:dropIn .22s ease;
+}
+@keyframes dropIn{from{opacity:0;transform:translateY(-10px);}to{opacity:1;transform:translateY(0);}}
+.output-str{font-family:'JetBrains Mono';font-size:19px;letter-spacing:2px;color:var(--green);word-break:break-all;line-height:1.6;}
+.empty-hint{color:#475266;font-family:'JetBrains Mono';font-size:13px;}
+.input-row{display:flex;gap:10px;flex-wrap:wrap;}
+.input-row input[type=text]{flex:1;min-width:220px;}
+input[type=text]{
+  background:var(--ink-2);border:1px solid var(--line-solid);
+  color:var(--text);font-family:'JetBrains Mono';font-size:16px;
+  padding:14px 16px;border-radius:9px;outline:none;transition:border-color .15s,box-shadow .15s;
+}
+input[type=text]:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #5fd0d324;}
+input[type=text]::placeholder{color:#566177;}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.preset{
+  font-family:'JetBrains Mono';font-size:12.5px;color:var(--muted);
+  background:#1a2336;border:1px solid var(--line-solid);padding:6px 10px;border-radius:7px;
+  cursor:pointer;transition:all .15s;
+}
+.preset:hover{color:var(--text);border-color:var(--cyan);}
+.err{color:var(--red);font-family:'JetBrains Mono';font-size:13px;margin-top:10px;}
+.controls{display:flex;align-items:center;gap:10px;margin-top:16px;}
+.ctrl-btn{
+  background:var(--ink-2);border:1px solid var(--line-solid);color:var(--text);
+  width:34px;height:34px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  font-size:14px;transition:border-color .15s;
+}
+.ctrl-btn:hover{border-color:var(--cyan);}
+.ctrl-btn:disabled{opacity:.3;cursor:not-allowed;}
+.step-counter{font-family:'JetBrains Mono';font-size:12.5px;color:var(--muted);flex:1;text-align:center;}
+.step-desc{
+  margin-top:14px;background:#0e1726;border-left:3px solid var(--amber);
+  padding:10px 14px;border-radius:0 7px 7px 0;font-size:14px;color:#cdd6e3;min-height:20px;
+}
+.result-banner{
+  margin-top:18px;background:linear-gradient(90deg,#142a1c,#0e1726);
+  border:1px solid #2c4a36;border-radius:10px;padding:16px 18px;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+}
+.result-banner .lbl{font-family:'JetBrains Mono';font-size:12px;color:var(--muted);margin-bottom:4px;}
+.result-banner .val{font-family:'JetBrains Mono';font-size:22px;color:var(--green);font-weight:700;letter-spacing:1px;}
+table.prec{width:100%;border-collapse:collapse;font-family:'JetBrains Mono';font-size:14px;}
+table.prec th, table.prec td{border-bottom:1px solid var(--line-solid);padding:11px 12px;text-align:left;}
+table.prec th{color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.05em;}
+table.prec td.op{color:var(--cyan);}
+
+/* PAGE SWITCHING */
+.page{display:none;}
+.page.active{display:block;}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" data-link="home"><span class="brand-mark">{ }</span>StackTrace</a>
+    <button class="navtoggle" id="navToggle" aria-label="Menu">☰</button>
+    <div class="navlinks" id="navLinks">
+      <a data-link="home">Home</a>
+      <a data-link="about">About</a>
+      <a data-link="contact">Contact</a>
+      <a data-link="privacy">Privacy Policy</a>
+      <a data-link="disclaimer">Disclaimer</a>
+      <a data-link="terms">Terms</a>
+    </div>
+  </div>
+</nav>
+
+<!-- ============ HOME ============ -->
+<div class="page" id="page-home">
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">SHUNTING-YARD ALGORITHM</div>
+      <h1>Watch an expression<br>turn into <span class="accent">postfix</span>,<br>one push at a time.</h1>
+      <p class="sub">Type any infix expression and step through exactly what the stack is doing — what gets pushed, what gets popped, and why — until you land on the final Reverse Polish Notation.</p>
+    </div>
+  </header>
+
+  <section class="block first">
+    <div class="wrap">
+      <div class="card">
+        <div class="input-row">
+          <input type="text" id="exprInput" value="A+B*(C-D)/E" placeholder="e.g. A+B*(C-D)/E" spellcheck="false">
+          <button class="run" id="runBtn">Convert</button>
+        </div>
+        <div class="presets" id="presets"></div>
+        <div class="err" id="errBox" style="display:none;"></div>
+
+        <div id="vizWrap" style="display:none;">
+          <div class="viz">
+            <div class="viz-panel">
+              <div class="viz-label">Operator stack</div>
+              <div id="stackCol" class="stack-col"></div>
+            </div>
+            <div class="viz-panel">
+              <div class="viz-label">Output (postfix so far)</div>
+              <div class="output-str" id="outputStr"></div>
+            </div>
+          </div>
+
+          <div class="controls">
+            <button class="ctrl-btn" id="btnFirst">⏮</button>
+            <button class="ctrl-btn" id="btnPrev">◀</button>
+            <div class="step-counter" id="stepCounter">Step 1 / 1</div>
+            <button class="ctrl-btn" id="btnNext">▶</button>
+            <button class="ctrl-btn" id="btnLast">⏭</button>
+          </div>
+          <div class="step-desc" id="stepDesc"></div>
+
+          <div class="result-banner" id="resultBanner" style="display:none;">
+            <div>
+              <div class="lbl">FINAL POSTFIX EXPRESSION</div>
+              <div class="val" id="resultVal"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="rules">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="tag">METHOD</div>
+        <h2>How the conversion works</h2>
+      </div>
+      <div class="grid3">
+        <div class="rule-card">
+          <div class="num">01</div>
+          <h3>Operands go straight out</h3>
+          <p>Letters and digits are appended to the output the moment they're scanned — they never touch the stack.</p>
+        </div>
+        <div class="rule-card">
+          <div class="num">02</div>
+          <h3>Operators wait their turn</h3>
+          <p>An operator is pushed only after any higher-or-equal precedence operators above it are popped to the output first.</p>
+        </div>
+        <div class="rule-card">
+          <div class="num">03</div>
+          <h3>Parentheses group and release</h3>
+          <p>'(' is pushed to mark a group; ')' pops everything back to that '(' and then discards both parentheses.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="precedence">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="tag">REFERENCE</div>
+        <h2>Operator precedence & associativity</h2>
+      </div>
+      <table class="prec">
+        <thead><tr><th>Operator</th><th>Precedence</th><th>Associativity</th></tr></thead>
+        <tbody>
+          <tr><td class="op">^</td><td>4 (highest)</td><td>Right to left</td></tr>
+          <tr><td class="op">*  /</td><td>3</td><td>Left to right</td></tr>
+          <tr><td class="op">+  -</td><td>2</td><td>Left to right</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- ============ ABOUT ============ -->
+<div class="page" id="page-about">
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">ABOUT US</div>
+      <h1>Built to make one<br>algorithm <span class="accent">click</span>.</h1>
+      <p class="sub">StackTrace is a small, focused tool with one job: turn the infix-to-postfix conversion from a diagram in a textbook into something you can run, pause, and watch.</p>
+    </div>
+  </header>
+  <section class="block first">
+    <div class="wrap">
+      <div class="card prose">
+        <h2>Why we built this</h2>
+        <p>Most explanations of the shunting-yard algorithm show you the rules and a finished example, but skip the part in between — the moment-to-moment state of the stack as each character is read. We built StackTrace to fill that gap: a converter you can step through one operation at a time, so the logic stops being something you memorize and starts being something you can see happen.</p>
+
+        <h2>Who it's for</h2>
+        <ul>
+          <li><strong>Computer science students</strong> studying data structures, compilers, or expression parsing.</li>
+          <li><strong>Self-taught developers</strong> brushing up on classic algorithms for interviews or coursework.</li>
+          <li><strong>Instructors</strong> who want a quick, visual way to demonstrate the algorithm in class.</li>
+        </ul>
+
+        <h2>What makes it different</h2>
+        <p>Rather than printing every step in a static log, StackTrace gives you playback controls — step forward, step back, jump to the end — so you can move at your own pace and revisit the exact moment a particular operator was pushed or popped.</p>
+
+        <h2>The team</h2>
+        <p>StackTrace is an independent, ad-supported project created and maintained by Rudra Prasad Sahu. It's built and improved based directly on feedback from students using it to study.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ CONTACT ============ -->
+<div class="page" id="page-contact">
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">CONTACT US</div>
+      <h1>Found a bug?<br>Have an <span class="accent">idea</span>?</h1>
+      <p class="sub">Whether it's a conversion edge case, a design suggestion, or a question about the algorithm — we read every message.</p>
+    </div>
+  </header>
+  <section class="block first">
+    <div class="wrap">
+      <div class="grid2">
+        <div class="card">
+          <form action="https://formsubmit.co/your-email@example.com" method="POST">
+            <div class="field">
+              <label for="name">Name</label>
+              <input type="text" id="name" name="name" required placeholder="Your name">
+            </div>
+            <div class="field">
+              <label for="email">Email</label>
+              <input type="email" id="email" name="email" required placeholder="you@example.com">
+            </div>
+            <div class="field">
+              <label for="message">Message</label>
+              <textarea id="message" name="message" required placeholder="What's on your mind?"></textarea>
+            </div>
+            <button type="submit" class="run">Send message</button>
+          </form>
+        </div>
+        <div class="contact-info">
+          <div class="item">
+            <div class="lbl">Email</div>
+            <div class="val">support@stacktrace.example.com</div>
+          </div>
+          <div class="item">
+            <div class="lbl">Response time</div>
+            <div class="val">We typically reply within 2–3 business days.</div>
+          </div>
+          <div class="item">
+            <div class="lbl">Bug reports</div>
+            <div class="val">Please include the exact expression you entered so we can reproduce the issue.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ PRIVACY POLICY ============ -->
+<div class="page" id="page-privacy">
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">PRIVACY POLICY</div>
+      <h1>How we handle<br><span class="accent">your data</span>.</h1>
+    </div>
+  </header>
+  <section class="block first">
+    <div class="wrap">
+      <div class="card prose">
+        <span class="updated">Last updated: June 30, 2026</span>
+        <h2>Overview</h2>
+        <p>This Privacy Policy explains what information StackTrace ("we," "us," "the site") collects when you visit, how it's used, and the choices available to you. By using this site, you agree to the practices described below.</p>
+
+        <h2>Information we collect</h2>
+        <p>StackTrace's core converter tool runs entirely in your browser — the expressions you type are never sent to or stored on our servers. We do collect limited information through the following channels:</p>
+        <ul>
+          <li><strong>Usage data:</strong> standard analytics such as pages visited, time on site, browser type, and approximate location (derived from IP address), used to understand how the site is used and to improve it.</li>
+          <li><strong>Contact form data:</strong> if you submit the contact form, we receive the name, email address, and message you provide, solely to respond to your inquiry.</li>
+          <li><strong>Cookies:</strong> small files stored in your browser to support site functionality and analytics, described further below.</li>
+        </ul>
+
+        <h2>Cookies and advertising</h2>
+        <p>We use Google AdSense to display advertising on this site. Google and its partners may use cookies — including the DoubleClick cookie — to serve ads based on your prior visits to this and other websites. Google's use of advertising cookies enables it and its partners to serve ads based on your visit to this site and/or other sites on the internet.</p>
+        <p>You may opt out of personalized advertising by visiting <a href="https://adssettings.google.com" target="_blank" rel="noopener">Google's Ads Settings</a>. Alternatively, you can opt out of a third-party vendor's use of cookies for personalized advertising by visiting <a href="https://www.aboutads.info" target="_blank" rel="noopener">www.aboutads.info</a>.</p>
+        <p>Third-party vendors, including Google, may also use cookies to serve ads based on someone's past visits to this website. This site, like many others, uses these cookies as part of standard advertising practice.</p>
+
+        <h2>Analytics</h2>
+        <p>We may use third-party analytics services (such as Google Analytics) to understand how visitors use the site. These services collect information sent by your browser, including the pages you visit and time spent, and may set their own cookies to do so.</p>
+
+        <h2>How we use information</h2>
+        <ul>
+          <li>To operate, maintain, and improve the site and its converter tool.</li>
+          <li>To respond to messages sent through the contact form.</li>
+          <li>To understand aggregate usage patterns and site performance.</li>
+          <li>To serve relevant advertising through Google AdSense.</li>
+        </ul>
+
+        <h2>Data sharing</h2>
+        <p>We do not sell your personal information. We share limited data with service providers — such as Google (AdSense, Analytics) and our hosting provider — strictly to operate the site, in accordance with their own privacy policies.</p>
+
+        <h2>Children's privacy</h2>
+        <p>This site is not directed at children under 13, and we do not knowingly collect personal information from children.</p>
+
+        <h2>Your choices</h2>
+        <p>You can disable cookies in your browser settings at any time, though some site features may not function as intended. You can also opt out of personalized ads using the links provided above.</p>
+
+        <h2>Changes to this policy</h2>
+        <p>We may update this Privacy Policy from time to time. Changes will be posted on this page with an updated "Last updated" date.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about this policy can be sent through our <a data-link="contact">Contact page</a>.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ DISCLAIMER ============ -->
+<div class="page" id="page-disclaimer">
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">DISCLAIMER</div>
+      <h1>Read this before<br>you <span class="accent">rely</span> on it.</h1>
+    </div>
+  </header>
+  <section class="block first">
+    <div class="wrap">
+      <div class="card prose">
+        <span class="updated">Last updated: June 30, 2026</span>
+        <h2>Educational purpose</h2>
+        <p>StackTrace is provided as a free educational tool to help students and developers understand the shunting-yard algorithm for converting infix expressions to postfix notation. It is intended for learning purposes and is not designed or warranted for use in production systems, academic grading, or any context requiring guaranteed accuracy.</p>
+
+        <h2>No warranty</h2>
+        <p>The site and its converter tool are provided "as is" without any warranties, express or implied, including but not limited to accuracy, reliability, or fitness for a particular purpose. While we test the conversion logic carefully, we cannot guarantee it will be error-free for every possible input.</p>
+
+        <h2>Use at your own risk</h2>
+        <p>You are responsible for independently verifying any output before relying on it for coursework, professional work, or any other purpose. We are not liable for any loss, grade, or outcome resulting from the use of this tool.</p>
+
+        <h2>External links</h2>
+        <p>This site may link to third-party resources for further reading. We do not control and are not responsible for the content, accuracy, or practices of any external site.</p>
+
+        <h2>Advertising</h2>
+        <p>This site displays advertisements served by Google AdSense and other ad networks. We do not control the specific ads shown and are not responsible for the content or claims made by advertisers. The presence of an advertisement does not constitute an endorsement.</p>
+
+        <h2>Changes</h2>
+        <p>This disclaimer may be updated periodically. Continued use of the site after changes constitutes acceptance of the revised disclaimer.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about this disclaimer can be sent through our <a data-link="contact">Contact page</a>.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ TERMS ============ -->
+<div class="page" id="page-terms">
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">TERMS &amp; CONDITIONS</div>
+      <h1>The basic<br><span class="accent">ground rules</span>.</h1>
+    </div>
+  </header>
+  <section class="block first">
+    <div class="wrap">
+      <div class="card prose">
+        <span class="updated">Last updated: June 30, 2026</span>
+        <h2>Acceptance of terms</h2>
+        <p>By accessing or using StackTrace, you agree to be bound by these Terms & Conditions. If you do not agree, please discontinue use of the site.</p>
+
+        <h2>Use of the site</h2>
+        <p>StackTrace grants you a limited, non-exclusive, non-transferable license to access and use the site and its converter tool for personal, educational, and non-commercial purposes. You agree not to:</p>
+        <ul>
+          <li>Copy, reproduce, or redistribute the site's code, design, or content without permission.</li>
+          <li>Use automated tools to scrape, overload, or disrupt the site's normal operation.</li>
+          <li>Attempt to interfere with the advertising served on the site, including ad-fraud or click manipulation.</li>
+          <li>Use the site for any unlawful purpose.</li>
+        </ul>
+
+        <h2>Intellectual property</h2>
+        <p>The site design, branding, layout, and original written content are the property of StackTrace and its creator. The underlying shunting-yard algorithm itself is a well-established, publicly documented computer science method and is not proprietary.</p>
+
+        <h2>Third-party advertising</h2>
+        <p>This site participates in Google AdSense and may display ads from Google and its partners. Your interactions with those ads are subject to the respective third party's terms and privacy policies, not ours.</p>
+
+        <h2>No warranty / limitation of liability</h2>
+        <p>The site is provided "as is" without warranties of any kind, as further described in our <a data-link="disclaimer">Disclaimer</a>. To the fullest extent permitted by law, StackTrace and its creator are not liable for any indirect, incidental, or consequential damages arising from use of the site.</p>
+
+        <h2>Changes to the service</h2>
+        <p>We may modify, suspend, or discontinue any part of the site at any time without prior notice.</p>
+
+        <h2>Changes to these terms</h2>
+        <p>We may revise these Terms & Conditions periodically. Continued use of the site after changes are posted constitutes acceptance of the updated terms.</p>
+
+        <h2>Governing law</h2>
+        <p>These terms are governed by applicable local law in the jurisdiction in which the site operator resides, without regard to conflict-of-law principles.</p>
+
+        <h2>Contact</h2>
+        <p>Questions about these terms can be sent through our <a data-link="contact">Contact page</a>.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>StackTrace — built for learning the shunting-yard algorithm.</span>
+    <div class="footlinks">
+      <a data-link="about">About</a>
+      <a data-link="contact">Contact</a>
+      <a data-link="privacy">Privacy Policy</a>
+      <a data-link="disclaimer">Disclaimer</a>
+      <a data-link="terms">Terms</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ---------- PAGE ROUTER ---------- */
+function showPage(name){
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const target = document.getElementById('page-' + name);
+  if(target) target.classList.add('active');
+  document.querySelectorAll('.navlinks a').forEach(a => {
+    a.classList.toggle('active', a.dataset.link === name);
+  });
+  document.getElementById('navLinks').classList.remove('open');
+  window.scrollTo(0,0);
+  if(location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+}
+document.querySelectorAll('[data-link]').forEach(el => {
+  el.addEventListener('click', e => { e.preventDefault(); showPage(el.dataset.link); });
+});
+window.addEventListener('hashchange', () => {
+  const name = location.hash.replace('#','') || 'home';
+  showPage(name);
+});
+document.getElementById('navToggle').addEventListener('click', function(){
+  document.getElementById('navLinks').classList.toggle('open');
+});
+showPage(location.hash.replace('#','') || 'home');
+
+/* ---------- INFIX TO POSTFIX CONVERTER ---------- */
+function getPrecedence(op){
+  if(op === '^') return 4;
+  if(op === '*' || op === '/') return 3;
+  if(op === '+' || op === '-') return 2;
+  return 0;
+}
+const isOperator = c => ['+','-','*','/','^'].includes(c);
+const isOperand = c => /[a-zA-Z0-9]/.test(c);
+
+function convert(expr){
+  const steps = [];
+  let output = '';
+  const stack = [];
+  steps.push({desc:'Ready to scan the expression.', stack:[], output:''});
+
+  for(let i=0;i<expr.length;i++){
+    const ch = expr[i];
+    if(ch === ' ') continue;
+
+    if(isOperand(ch)){
+      output += ch;
+      steps.push({desc:`'${ch}' is an operand — append it directly to the output.`, stack:[...stack], output});
+    } else if(ch === '('){
+      stack.push(ch);
+      steps.push({desc:`'(' opens a new group — push it onto the stack.`, stack:[...stack], output});
+    } else if(ch === ')'){
+      while(stack.length && stack[stack.length-1] !== '('){
+        const popped = stack.pop();
+        output += popped;
+        steps.push({desc:`Pop '${popped}' into the output until the matching '(' is found.`, stack:[...stack], output});
+      }
+      if(stack.length && stack[stack.length-1] === '('){
+        stack.pop();
+        steps.push({desc:`Matching '(' found — discard it, group is closed.`, stack:[...stack], output});
+      }
+    } else if(isOperator(ch)){
+      while(stack.length && stack[stack.length-1] !== '(' && getPrecedence(stack[stack.length-1]) >= getPrecedence(ch)){
+        const popped = stack.pop();
+        output += popped;
+        steps.push({desc:`Top of stack '${popped}' has ≥ precedence than '${ch}' — pop it first.`, stack:[...stack], output});
+      }
+      stack.push(ch);
+      steps.push({desc:`Push operator '${ch}' onto the stack.`, stack:[...stack], output});
+    } else {
+      steps.push({desc:`Skipped unrecognized character '${ch}'.`, stack:[...stack], output});
+    }
+  }
+  while(stack.length){
+    const popped = stack.pop();
+    if(popped !== '('){
+      output += popped;
+      steps.push({desc:`Scan complete — pop remaining '${popped}' into the output.`, stack:[...stack], output});
+    }
+  }
+  steps.push({desc:'Done. Every operator has been placed after its operands.', stack:[], output});
+  return {steps, result: output};
+}
+
+function validate(expr){
+  if(!expr.trim()) return 'Enter an expression first.';
+  let depth = 0;
+  for(const ch of expr){
+    if(ch === '(') depth++;
+    if(ch === ')') depth--;
+    if(depth < 0) return 'Unmatched closing parenthesis.';
+    if(ch === ' ') continue;
+    if(!isOperand(ch) && !isOperator(ch) && ch !== '(' && ch !== ')') return `Unsupported character: '${ch}'`;
+  }
+  if(depth !== 0) return 'Unmatched opening parenthesis.';
+  return null;
+}
+
+const PRESETS = ['A+B*(C-D)/E', '(A+B)*(C-D)', 'A^B^C', 'X*Y+Z/W-V'];
+const presetsEl = document.getElementById('presets');
+PRESETS.forEach(p => {
+  const span = document.createElement('span');
+  span.className = 'preset';
+  span.textContent = p;
+  span.onclick = () => { document.getElementById('exprInput').value = p; run(); };
+  presetsEl.appendChild(span);
+});
+
+let currentResult = null;
+let stepIdx = 0;
+
+function renderStep(){
+  const step = currentResult.steps[stepIdx];
+  const stackCol = document.getElementById('stackCol');
+  stackCol.innerHTML = '';
+  if(step.stack.length === 0){
+    stackCol.innerHTML = '<div class="empty-hint">— empty —</div>';
+  } else {
+    step.stack.forEach(s => {
+      const d = document.createElement('div');
+      d.className = 'stack-item';
+      d.textContent = s;
+      stackCol.appendChild(d);
+    });
+  }
+  document.getElementById('outputStr').innerHTML = step.output || '<span class="empty-hint">— empty —</span>';
+  document.getElementById('stepCounter').textContent = `Step ${stepIdx+1} / ${currentResult.steps.length}`;
+  document.getElementById('stepDesc').textContent = step.desc;
+  document.getElementById('btnFirst').disabled = stepIdx === 0;
+  document.getElementById('btnPrev').disabled = stepIdx === 0;
+  document.getElementById('btnNext').disabled = stepIdx === currentResult.steps.length - 1;
+  document.getElementById('btnLast').disabled = stepIdx === currentResult.steps.length - 1;
+
+  const banner = document.getElementById('resultBanner');
+  if(stepIdx === currentResult.steps.length - 1){
+    banner.style.display = 'flex';
+    document.getElementById('resultVal').textContent = currentResult.result;
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
+function run(){
+  const expr = document.getElementById('exprInput').value;
+  const errBox = document.getElementById('errBox');
+  const errMsg = validate(expr);
+  if(errMsg){
+    errBox.style.display = 'block';
+    errBox.textContent = '⚠ ' + errMsg;
+    document.getElementById('vizWrap').style.display = 'none';
+    return;
+  }
+  errBox.style.display = 'none';
+  currentResult = convert(expr);
+  stepIdx = currentResult.steps.length - 1;
+  document.getElementById('vizWrap').style.display = 'block';
+  renderStep();
+}
+
+document.getElementById('runBtn').addEventListener('click', run);
+document.getElementById('exprInput').addEventListener('keydown', e => { if(e.key === 'Enter') run(); });
+document.getElementById('btnFirst').addEventListener('click', () => { stepIdx = 0; renderStep(); });
+document.getElementById('btnPrev').addEventListener('click', () => { stepIdx--; renderStep(); });
+document.getElementById('btnNext').addEventListener('click', () => { stepIdx++; renderStep(); });
+document.getElementById('btnLast').addEventListener('click', () => { stepIdx = currentResult.steps.length - 1; renderStep(); });
+
+run();
+</script>
+</body>
+</html>
